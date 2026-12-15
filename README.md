@@ -8,7 +8,7 @@ A small, portable Windows app for saving repeated screenshots of one fixed scree
 
 ## Download and use
 
-Download `MeetingCapture-1.1.0-windows-x64.zip` from [Releases](https://github.com/rbnrong/meeting-capture/releases/latest), extract it, and open `MeetingCapture.exe`.
+Download the Windows x64 ZIP from [Releases](https://github.com/rbnrong/meeting-capture/releases/latest), extract it, and open `MeetingCapture.exe`.
 
 1. Type or paste an existing **Output folder**, or click **Browse...**. Surrounding quotes and whitespace are removed automatically, including Windows **Copy as path** quotes and smart quotes.
 2. Click **Select region...**, drag a rectangle, and release to confirm. Press **Esc** or right-click to cancel.
@@ -18,7 +18,9 @@ Download `MeetingCapture-1.1.0-windows-x64.zip` from [Releases](https://github.c
 
 ![Floating capture toolbar](docs/images/toolbar.png)
 
-Move the toolbar by dragging its left handle, counter, or status text. Moving it does not change the capture region.
+Click the app's **taskbar icon** during a session to bring the toolbar to the top center of the screen under your pointer. Drag its left handle, counter, or status text to reposition it. The capture area and image count stay the same.
+
+The app checks once a second for windows covering the toolbar controls and raises the toolbar without activating it. If you recall it while a screenshot is in progress, it returns after the image has been saved.
 
 ## Behavior
 
@@ -55,7 +57,7 @@ The optional `make-icon.py` script rebuilds the bundled original icon using only
 
 The app uses the .NET Framework 4.x desktop components included with ordinary Windows 10/11 installations and runs without administrator privileges.
 
-Interactive checks were performed on Windows 11 x64 using 3840×2160 at 175% and 2560×1600 at 150%. The original implementation was checked with PowerPoint fullscreen mode, 20 consecutive captures, filename collisions, invalid folders, display-change handling, and double-click protection. The English UI is checked separately for readable labels, path pasting, and screenshot saving.
+Interactive checks were performed on Windows 11 x64 using 3840×2160 at 175% and 2560×1600 at 150%. The original implementation was checked with PowerPoint fullscreen mode, 20 consecutive captures, filename collisions, invalid folders, display-change handling, and double-click protection. Both builds were checked on Windows 11 for taskbar recall, recovery from another topmost window, and capture during recall. The Chinese 1.1.1 build also passed a full-screen PowerPoint check.
 
 An independent Windows 10 machine, a clean machine without development tools, and physical monitor hot-plugging have not been tested. CI builds and packages the app on Windows; it does not validate an interactive desktop or PowerPoint behavior.
 

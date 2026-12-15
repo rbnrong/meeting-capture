@@ -1,4 +1,4 @@
-Meeting Capture 1.1.0
+Meeting Capture 1.1.1
 
 Windows 10/11 x64. No installer, Python, Office, or administrator access required.
 
@@ -10,6 +10,8 @@ Windows 10/11 x64. No installer, Python, Office, or administrator access require
 4. Start session, then click Capture whenever you need a screenshot.
 5. Open folder shows saved PNGs. End session returns to setup.
 
+The app stays on the taskbar while a session is running. Click its icon to
+bring the toolbar to the top center of the screen under your pointer.
 Move the toolbar using its handle, counter, or status line.
 Images go directly into the selected folder. Example:
 20261111_193025_123_0001.png

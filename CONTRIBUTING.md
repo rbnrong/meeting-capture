@@ -15,6 +15,9 @@ Use a disposable output folder and a synthetic slide or test window.
 - Paste a folder containing spaces with and without surrounding `"` or smart quotes. Confirm it is cleaned and used for saving.
 - Select a region, cancel a second selection, and confirm the earlier selection remains usable.
 - Capture repeatedly; check PNG dimensions, ordered filenames, and a counter that changes only after successful saves.
+- Check that the taskbar button stays visible during capture. Click it after moving the toolbar and verify the region and count are preserved.
+- Cover a button with another topmost window. The toolbar should come back within about a second without taking keyboard focus.
+- Request a recall or close during a save and confirm the PNG is complete.
 - Put the toolbar inside the region and check that it is absent from saved images.
 - Test fullscreen PowerPoint capture and a quick double-click. Neither should change the active slide.
 - Test a missing or unwritable folder. The error must be visible and the app must not switch folders silently.

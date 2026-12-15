@@ -13,8 +13,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Meeting Capture")]
 [assembly: System.Reflection.AssemblyDescription("One fixed region. One-click screenshots.")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.1.0")]
 
 namespace MeetingCapture
 {
@@ -42,6 +42,10 @@ namespace MeetingCapture
         [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(IntPtr handle);
         [DllImport("user32.dll")] internal static extern bool IsWindow(IntPtr handle);
+        [DllImport("user32.dll")] internal static extern IntPtr WindowFromPoint(Point point);
+        [DllImport("user32.dll")] internal static extern IntPtr GetAncestor(IntPtr window, uint flags);
+        [DllImport("user32.dll")] internal static extern bool IsIconic(IntPtr window);
+        [DllImport("user32.dll")] internal static extern bool ShowWindow(IntPtr window, int command);
         [DllImport("user32.dll")] internal static extern bool GetPhysicalCursorPos(out Point point);
         [DllImport("user32.dll")] internal static extern bool GetCursorPos(out Point point);
         [DllImport("user32.dll")] internal static extern bool GetWindowRect(IntPtr handle, out RECT rect);
@@ -413,7 +417,14 @@ namespace MeetingCapture
             StartButton = Style.Button("Start session", true); StartButton.SetBounds(34, 387, 610, 48); StartButton.Enabled = false; StartButton.Click += delegate { StartMeeting(); }; Controls.Add(StartButton);
             StatusLabel = Style.Label("A small floating toolbar appears when you start.", 9, false); StatusLabel.ForeColor = Style.Muted; StatusLabel.SetBounds(34, 446, 610, 30); Controls.Add(StatusLabel);
             SystemEvents.DisplaySettingsChanged += DisplayChanged;
-            FormClosing += delegate { closing = true; if (CurrentBar != null) CurrentBar.Close(); };
+            FormClosing += delegate(object sender, FormClosingEventArgs e)
+            {
+                closing = true;
+                if (CurrentBar == null) return;
+                // Leave the message loop running until a pending PNG has been published.
+                if (CurrentBar.Busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
+                CurrentBar.Close();
+            };
             FormClosed += delegate { SystemEvents.DisplaySettingsChanged -= DisplayChanged; };
             Shown += delegate
             {
@@ -468,9 +479,33 @@ namespace MeetingCapture
             RegionLabel.ForeColor = Style.Ink; StartButton.Enabled = true;
             SetStatus("Region ready. You can start your session.", false);
         }
+        // Keep the setup window minimized as the single taskbar entry. The
+        // toolbar stays independent so Windows won't minimize it with its owner.
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_SYSCOMMAND = 0x0112, SC_RESTORE = 0xF120;
+            if (m.Msg == WM_SYSCOMMAND && (m.WParam.ToInt64() & 0xFFF0) == SC_RESTORE &&
+                CurrentBar != null && !closing)
+            {
+                CurrentBar.Recall();
+                m.Result = IntPtr.Zero;
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            // Some shell restore paths bypass SC_RESTORE.
+            if (CurrentBar == null || closing || WindowState == FormWindowState.Minimized) return;
+            WindowState = FormWindowState.Minimized;
+            CurrentBar.Recall();
+        }
+
         internal bool StartMeeting()
         {
-            if (!CaptureArea.HasValue) return false;
+            if (!CaptureArea.HasValue || CurrentBar != null) return false;
             try
             {
                 string current = DisplayInfo.Fingerprint(Native.Displays());
@@ -479,17 +514,36 @@ namespace MeetingCapture
                 PngStore.ValidateDirectory(directory);
                 preferences.DirectoryPath = directory;
                 string error; preferences.Save(out error);
+                string setupTitle = Text;
                 CurrentBar = new CaptureBar(CaptureArea.Value, directory, current);
                 CurrentBar.FormClosed += delegate
                 {
                     CurrentBar = null;
-                    if (closing || IsDisposed) return;
+                    if (IsDisposed) return;
+                    if (closing)
+                    {
+                        if (IsHandleCreated) BeginInvoke((Action)Close);
+                        return;
+                    }
+                    Text = setupTitle;
+                    WindowState = FormWindowState.Normal;
                     CaptureArea = null; displayFingerprint = null; StartButton.Enabled = false;
                     RegionLabel.Text = "No region selected - choose once per session";
                     SetStatus("Session ended. Screenshots are saved. Select a region to start again.", false);
                     Show(); Activate();
                 };
-                Hide(); CurrentBar.Show(); return true;
+                Text = setupTitle + " - Session active";
+                WindowState = FormWindowState.Minimized;
+                try { CurrentBar.Show(); }
+                catch
+                {
+                    if (CurrentBar != null) CurrentBar.Dispose();
+                    CurrentBar = null;
+                    Text = setupTitle;
+                    WindowState = FormWindowState.Normal;
+                    throw;
+                }
+                return true;
             }
             catch (Exception e) { SetStatus("Cannot start: " + e.Message, true); return false; }
         }
@@ -591,7 +645,7 @@ namespace MeetingCapture
         internal string LastError { get; private set; }
         private readonly string fingerprint;
         private readonly Timer displayTimer;
-        private bool closeAfterCapture;
+        private bool closeAfterCapture, recallAfterCapture, dragging;
         protected override bool ShowWithoutActivation { get { return true; } }
         protected override CreateParams CreateParams
         {
@@ -614,12 +668,17 @@ namespace MeetingCapture
             OpenButton.Click += delegate { OpenDirectory(); }; Controls.Add(OpenButton);
             EndButton = Style.Button("End session", false, true); EndButton.SetBounds(418, 12, 124, 44); EndButton.TabStop = false;
             EndButton.Click += delegate { Close(); }; Controls.Add(EndButton);
-            StatusLabel = Style.Label("Region fixed | Drag the left handle to move", 9, false); StatusLabel.ForeColor = Style.Muted; StatusLabel.SetBounds(16, 62, 526, 29);
+            StatusLabel = Style.Label("Drag to move | Click the taskbar icon to recall the toolbar", 9, false); StatusLabel.ForeColor = Style.Muted; StatusLabel.SetBounds(16, 62, 526, 29);
             StatusLabel.MouseDown += DragBar; Controls.Add(StatusLabel);
             MouseDown += DragBar;
             var work = Native.Displays().OrderByDescending(d => { var r = Rectangle.Intersect(d.Bounds, region); return (long)r.Width * r.Height; }).First().Work;
             Location = new Point(work.Right - Width - 20, work.Top + 24);
-            displayTimer = new Timer { Interval = 1000 }; displayTimer.Tick += delegate { CheckDisplay(); };
+            displayTimer = new Timer { Interval = 1000 };
+            displayTimer.Tick += delegate
+            {
+                CheckDisplay();
+                MaintainVisibility();
+            };
             SystemEvents.DisplaySettingsChanged += DisplayChanged;
             Shown += delegate { ClampToScreen(); displayTimer.Start(); };
             FormClosing += delegate(object sender, FormClosingEventArgs e) { if (Busy) { closeAfterCapture = true; e.Cancel = true; } };
@@ -646,9 +705,42 @@ namespace MeetingCapture
         private void DragBar(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left || Busy) return;
-            Native.ReleaseCapture(); Native.SendMessage(Handle, 0x00A1, new IntPtr(2), IntPtr.Zero);
+            dragging = true;
+            try { Native.ReleaseCapture(); Native.SendMessage(Handle, 0x00A1, new IntPtr(2), IntPtr.Zero); }
+            finally { dragging = false; }
             ClampToScreen();
         }
+        // A newly activated topmost window can cover an already topmost bar.
+        // Only move forward when a control is covered, without taking focus.
+        private bool Covered(Control control)
+        {
+            Point center = control.PointToScreen(new Point(control.Width / 2, control.Height / 2));
+            const uint GA_ROOT = 2;
+            return Native.GetAncestor(Native.WindowFromPoint(center), GA_ROOT) != Handle;
+        }
+
+        private void MaintainVisibility()
+        {
+            if (IsDisposed || Busy || dragging || !Visible || Native.IsIconic(Handle)) return;
+            if (Covered(CaptureButton) || Covered(CountLabel) || Covered(OpenButton) || Covered(EndButton))
+                ClampToScreen();
+        }
+
+        internal void Recall()
+        {
+            if (IsDisposed || closeAfterCapture) return;
+            if (Busy) { recallAfterCapture = true; return; }
+            if (!Visible) Show();
+            if (Native.IsIconic(Handle)) Native.ShowWindow(Handle, 4); // SW_SHOWNOACTIVATE
+            Rectangle work = Screen.FromPoint(Native.CursorPoint()).WorkingArea;
+            // DPI can change during the first move. Center with the new width.
+            int widthBeforeMove = Width;
+            Location = new Point(work.Left + (work.Width - Width) / 2, work.Top + 24);
+            if (Width != widthBeforeMove)
+                Location = new Point(work.Left + (work.Width - Width) / 2, work.Top + 24);
+            ClampToScreen();
+        }
+
         private void ClampToScreen()
         {
             Rectangle work = Screen.FromRectangle(Bounds).WorkingArea;
@@ -720,7 +812,13 @@ namespace MeetingCapture
                     if (!IsDisposed)
                     {
                         CaptureButton.Enabled = !Paused; OpenButton.Enabled = true; EndButton.Enabled = true;
-                        if (closeAfterCapture) Close(); else Show();
+                        if (closeAfterCapture) Close();
+                        else
+                        {
+                            Show();
+                            if (recallAfterCapture) { recallAfterCapture = false; Recall(); }
+                            else ClampToScreen();
+                        }
                     }
                 }
                 finally { if (clickGuard != null) clickGuard.Dispose(); }

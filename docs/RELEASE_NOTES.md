@@ -1,4 +1,4 @@
-Portable English Windows release of Meeting Capture.
+Meeting Capture keeps its taskbar button visible throughout each session. Click the icon to bring the toolbar back to the screen under your pointer. When another window covers the toolbar controls, the app raises the toolbar without taking keyboard focus.
 
 - Paste an output folder, including a quoted Windows path, and select a fixed capture region.
 - Save repeated PNG screenshots using the floating toolbar, without taking focus away from a presentation.
